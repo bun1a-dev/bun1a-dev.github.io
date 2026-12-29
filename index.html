@@ -12,21 +12,33 @@
 <link rel="canonical" href="https://bun1a.dev/">
 <link rel="icon" href="favicon.svg?2" type="image/svg+xml">
 <link rel="preload" as="font" type="font/woff2" href="fonts/pixelify-sans-latin-700-normal.woff2" crossorigin>
-<link rel="stylesheet" href="style.css?4">
+<link rel="stylesheet" href="style.css?6">
 </head>
 <body>
 <header class="grass top">
   <div class="wrap">
     <h1>hi, i’m iwo</h1>
-    <p>I maintain crDroid for the Nothing Phone (4a) and mess with whatever else is plugged in at home. The phone’s codename is frogger, so here’s Frogger.</p>
+    <p>I maintain crDroid for the Nothing Phone (4a) and mess with whatever else is plugged in at home. The phone’s codename is frogger, so here’s Frogger. Play it, or write the code that plays it.</p>
   </div>
 </header>
 
 <section class="game" aria-label="Frogger">
   <canvas id="game" tabindex="0" role="img" aria-label="Frogger game. Seven lily pads at the top stand for the seven projects listed further down this page."></canvas>
   <div class="hud"><div class="wrap">
-    <p id="msg" aria-live="polite">Click the game, then use the arrow keys. Every lily pad is one of my projects.</p>
+    <p id="msg" aria-live="polite">Click the game, then use the arrow keys. Or press Run and let the code do it. Every lily pad is one of my projects.</p>
     <div class="pad"><button data-d="left" aria-label="Hop left">&#9664;</button><button data-d="up" aria-label="Hop up">&#9650;</button><button data-d="down" aria-label="Hop down">&#9660;</button><button data-d="right" aria-label="Hop right">&#9654;</button></div>
+  </div></div>
+  <div class="editor"><div class="wrap">
+    <div class="file"><label for="src">frog.js</label><span><button id="run" class="btn">Run</button> <button id="reset" class="btn btn2">Reset</button></span></div>
+    <textarea id="src" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-describedby="api">while (true) {
+  if (await safe('up')) {
+    await hop('up')
+  } else {
+    await wait(50)
+  }
+}
+// this one likes the middle pads. can yours fill all seven?</textarea>
+    <div id="api"><p><code>hop(dir)</code> jumps and returns 'ok', 'dead' or 'pad'</p><p><code>safe(dir)</code> is that tile free right now</p><p><code>where()</code> gives { x, y }, y is 8 at the start and 0 at the pads</p><p><code>wait(ms)</code> <code>print(...)</code></p></div>
   </div></div>
 </section>
 
@@ -42,10 +54,20 @@
       </div>
       <div>
         <h3>The bug that took longest</h3>
-        <p>Nothing Camera froze as soon as you switched to video. Photos were fine. It turned out Android tags every camera session with the app’s package name, and Nothing’s camera code choked on that tag when the session fed the video encoder. Leave the tag out and video records.</p>
-        <p><a href="https://github.com/crdroidandroid/android_frameworks_av/pull/58">The patch</a> is merged into crDroid.</p>
+        <p>Nothing Camera froze as soon as you switched to video. Photos were fine. Android passes the app’s package name to the camera, and with it set, video sessions stall. So for video we don’t send it. <a href="https://github.com/crdroidandroid/android_frameworks_av/pull/58">Merged into crDroid.</a></p>
       </div>
     </div>
+    <figure class="code"><figcaption>Camera3Device.cpp</figcaption><pre tabindex="0"><code data-lang="diff"> std::string pkgName = CameraService::getCurrPackageName();
++#ifdef CAMERA_SKIP_PACKAGE_NAME_FOR_VIDEO
++// With the package name set, the preview of video sessions stalls after a
++// few frames, so leave it empty when a stream feeds the video encoder.
++for (size_t i = 0; i &lt; mOutputStreams.size(); i++) {
++    if (mOutputStreams[i]-&gt;isVideoStream()) {
++        pkgName.clear();
++        break;
++    }
++}
++#endif</code></pre></figure>
     <p class="small">Source: <a href="https://github.com/crdroidandroid/android_device_nothing_frogger">device tree</a>, <a href="https://github.com/crdroidandroid/android_kernel_nothing_sm7635">kernel</a>, <a href="https://froggerlabs.github.io">FroggerLabs</a>. Before this I kept an unofficial PixelOS going for the Sony Xperia 5 II.</p>
   </div>
 </section>
@@ -54,10 +76,27 @@
   <div class="wrap">
     <h2>other stuff</h2>
     <ul>
-      <li class="log pic" id="zapping"><img src="img/zapping.png" width="640" height="360" alt="Zapping logo" loading="lazy"><div><h3><a href="https://github.com/bun1a-dev/Zapping">Zapping</a></h3><p>Orange TV GO for Google TV and Android TV, made for a remote. Live channels, catch-up, TV guide. Unofficial, and you need your own subscription.</p></div></li>
-      <li class="log r" id="tech"><h3><a href="https://github.com/bun1a-dev/TECH-RS-Local">TECH-RS-Local</a></h3><p>I wiped the firmware on our floor heating’s Wi-Fi module and wrote my own. Every heating zone is now a thermostat in Home Assistant and the vendor’s cloud is gone. So is any way back: the original can’t be dumped.</p></li>
-      <li class="log" id="yogabook"><h3><a href="https://github.com/bun1a-dev/yogabook-experiments">Yoga Book experiments</a></h3><p>Debian 13 and Windows 11 on a 2016 Lenovo tablet that was only ever meant to run Android. Installed without a USB hub or keyboard.</p></li>
-      <li class="log r" id="beamng"><h3><a href="https://github.com/bun1a-dev/beamng-shifting-leds">beamng-shifting-leds</a></h3><p>The rev lights on a Logitech G923, working in BeamNG.drive on Linux. Python port of <a href="https://github.com/gamingdoom/beamng-shifting-leds">gamingdoom’s version</a>.</p></li>
+      <li class="log pic" id="zapping"><img src="img/zapping.png" width="640" height="360" alt="Zapping logo" loading="lazy"><div><h3><a href="https://github.com/bun1a-dev/Zapping">Zapping</a></h3><p>Orange TV GO for Google TV and Android TV, made for a remote. Live channels, catch-up, TV guide. Unofficial, and you need your own subscription.</p></div><figure class="code"><figcaption>player.js</figcaption><pre tabindex="0"><code data-lang="js">switch (key) {
+  case 'ArrowUp': case 'ChannelUp': case 'PageUp': zap(1); return true;
+  case 'ArrowDown': case 'ChannelDown': case 'PageDown': zap(-1); return true;</code></pre></figure></li>
+      <li class="log r" id="tech"><h3><a href="https://github.com/bun1a-dev/TECH-RS-Local">TECH-RS-Local</a></h3><p>I wiped the firmware on our floor heating’s Wi-Fi module and wrote my own. Every heating zone is now a thermostat in Home Assistant and the vendor’s cloud is gone. So is any way back: the original can’t be dumped.</p><figure class="code"><figcaption>rs.c, talking to the DMA registers directly</figcaption><pre tabindex="0"><code data-lang="c">static void tx_start(const uint8_t *d,int k)
+{
+  S7(0)=0;while(S7(0)&amp;1);REG(0x4002640C)=0x3Du&lt;&lt;22;memcpy(txd,d,k);__asm volatile("dmb");
+  S7(8)=0x40011004;S7(12)=(uint32_t)txd;S7(4)=k;S7(20)=0;REG(0x40011000)=~(1u&lt;&lt;6);S7(0)=(4u&lt;&lt;25)|(2u&lt;&lt;16)|(1u&lt;&lt;10)|(1u&lt;&lt;6)|1;
+}</code></pre></figure></li>
+      <li class="log" id="yogabook"><h3><a href="https://github.com/bun1a-dev/yogabook-experiments">Yoga Book experiments</a></h3><p>Debian 13 and Windows 11 on a 2016 Lenovo tablet that was only ever meant to run Android. Installed without a USB hub or keyboard.</p><figure class="code"><figcaption>extra.asl, so Windows sees the battery</figcaption><pre tabindex="0"><code data-lang="asl">Name (PBIF, Package (0x0D)
+{
+    One,            // unit: mAh / mA
+    0x21E8,         // design capacity 8680 mAh
+    0x1EAF,         // last full charge capacity
+    One,            // rechargeable
+    0x0ED8,         // design voltage 3800 mV</code></pre></figure></li>
+      <li class="log r" id="beamng"><h3><a href="https://github.com/bun1a-dev/beamng-shifting-leds">beamng-shifting-leds</a></h3><p>The rev lights on a Logitech G923, working in BeamNG.drive on Linux. Python port of <a href="https://github.com/gamingdoom/beamng-shifting-leds">gamingdoom’s version</a>.</p><figure class="code"><figcaption>beamng-shifting-leds.py</figcaption><pre tabindex="0"><code data-lang="py"># Limiter flash
+if frac &gt; 0.93:
+    if now - last_flash &gt; 0.1:
+        write_leds(dev, 0x00 if leds_on else 0x1F)
+        leds_on = not leds_on
+        last_flash = now</code></pre></figure></li>
       <li class="log" id="umbrel"><h3><a href="https://github.com/bun1a-dev/umbrel-community-app-store">p910nd for Umbrel</a></h3><p>Plug a USB printer into an Umbrel box and everything on the network can print.</p></li>
       <li class="log r" id="catt"><h3><a href="https://github.com/bun1a-dev/catt-service">catt-service</a></h3><p>Throws videos and websites at a Chromecast from Home Assistant. Fork of <a href="https://github.com/miumida/catt">miumida/catt</a>.</p></li>
     </ul>
@@ -70,6 +109,6 @@
     <p>ROM questions: <a href="https://t.me/crdroid_frogger">Telegram</a>. Everything else: open an issue on <a href="https://github.com/bun1a-dev">GitHub</a>.</p>
   </div>
 </footer>
-<script src="game.js?4"></script>
+<script src="game.js?6"></script>
 </body>
 </html>

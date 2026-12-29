@@ -59,15 +59,20 @@
   }
   function die(why) { splat = .7; msg.textContent = why; }
 
+  // is something (car or log) under x in this lane, dt seconds from now
+  function covered(row, x, dt = 0) {
+    const l = LANES[row], m = x + .5, d = l.v * dt;
+    return spots(row).some(s => l.log ? m > s + d && m < s + d + l.len : x + .8 > s + d && x + .2 < s + d + l.len);
+  }
   function check() {
     const l = LANES[frog.y];
     if (!l) return;
-    const m = frog.x + .5, on = spots(frog.y).some(s => l.log ? m > s && m < s + l.len : frog.x + .8 > s && frog.x + .2 < s + l.len);
+    const on = covered(frog.y, frog.x);
     if (l.log && !on) die('Splash. Frogs swim in real life, not in this game.');
     if (!l.log && on) die('Flat. Try again.');
   }
   function hop(d) {
-    if (splat > 0) return;
+    if (splat > 0) return 'dead';
     playing = true; frog.dir = d;
     if (d === 'left') frog.x = Math.max(0, frog.x - 1);
     if (d === 'right') frog.x = Math.min(cols - 1, frog.x + 1);
@@ -82,10 +87,12 @@
         const a = Object.assign(document.createElement('a'), { href: '#' + PROJECTS[i][0], textContent: PROJECTS[i][1] });
         msg.replaceChildren(done.size === 7 ? 'All seven. You win, last one was ' : 'You landed on ', a, '.');
         if (done.size === 7) done = new Set();
-        reset();
+        reset(); draw();
+        return 'pad';
       }
     } else check();
     draw();
+    return splat > 0 ? 'dead' : 'ok';
   }
   function tick(now) {
     const dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -101,6 +108,56 @@
     }
     raf = visible ? requestAnimationFrame(tick) : 0;
   }
+  // ---- the editor: code runs in a worker, so an endless loop can't hang the page ----
+  function safe(d) {
+    const x = frog.x + (d === 'right') - (d === 'left'), y = frog.y + (d === 'down') - (d === 'up');
+    if (splat > 0 || x < 0 || x > cols - 1 || y > 8) return false;
+    if (y === 0) return pads.some(p => Math.abs(p - Math.round(x)) <= 1);
+    const l = LANES[y];
+    if (!l) return true;
+    return l.log ? covered(y, x) : ![0, .1, .2, .3].some(dt => covered(y, x, dt));
+  }
+  const src = document.getElementById('src'), run = document.getElementById('run'), sample = src.value;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let worker = null;
+  function stop(text) { if (worker) worker.terminate(); worker = null; run.textContent = 'Run'; if (text) msg.textContent = text; }
+  const API = {
+    async hop(d) {
+      if (!['up', 'down', 'left', 'right'].includes(d)) throw "hop() wants 'up', 'down', 'left' or 'right'";
+      while (!visible) await sleep(200);
+      const r = hop(d);
+      await sleep(130);
+      while (splat > 0) await sleep(50);
+      return r;
+    },
+    safe, where: () => ({ x: Math.round(frog.x), y: frog.y }),
+    print: s => { msg.textContent = s; }, done: () => stop(), fail: e => stop(e),
+  };
+  const BOOT = `let n = 0; const calls = {};
+    const call = (f, ...a) => new Promise((ok, no) => { calls[++n] = [ok, no]; postMessage([n, f, a]); });
+    const hop = d => call('hop', d), safe = d => call('safe', d), where = () => call('where'), wait = ms => new Promise(r => setTimeout(r, ms));
+    const print = (...a) => call('print', a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' '));
+    onmessage = e => {
+      if (typeof e.data === 'string') {
+        const F = (async () => {}).constructor;
+        (async () => new F('hop', 'safe', 'where', 'wait', 'print', e.data)(hop, safe, where, wait, print))().then(() => call('done'), x => call('fail', String(x)));
+      } else { const [id, ok, v] = e.data; calls[id][ok ? 0 : 1](v); delete calls[id]; }
+    };`;
+  function start() {
+    const url = URL.createObjectURL(new Blob([BOOT], { type: 'text/javascript' })), w = worker = new Worker(url);
+    URL.revokeObjectURL(url);
+    run.textContent = 'Stop'; playing = true; msg.textContent = 'frog.js is driving.';
+    w.onmessage = async ({ data: [id, f, a] }) => {
+      let out;
+      try { out = [id, true, await API[f](...a)]; } catch (e) { out = [id, false, String(e)]; }
+      if (worker === w) w.postMessage(out);
+    };
+    w.postMessage(src.value);
+  }
+  run.addEventListener('click', () => worker ? stop('Stopped.') : start());
+  document.getElementById('reset').addEventListener('click', () => { stop('Back to the original code.'); src.value = sample; });
+  src.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); stop(); start(); } });
+
   let visible = false, raf = 0;
   new IntersectionObserver(e => { visible = e[0].isIntersecting; if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(tick); } }).observe(cv);
 
@@ -111,4 +168,14 @@
   if (matchMedia('(pointer: coarse)').matches) msg.textContent = 'Hop with the buttons. Every lily pad is one of my projects.';
   addEventListener('resize', size);
   size();
+})();
+
+// tiny highlighter for the code samples
+(() => {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const RE = /(\/\/.*|\/\*[\s\S]*?\*\/|(?:^|(?<=\s))# .*)|("[^"\n]*"|'[^'\n]*')|\b(if|else|for|break|case|switch|return|not|and|static|volatile|size_t|uint8_t|uint32_t|while|global|Name|Package)\b|(\b0x[\dA-Fa-f]+\b|\b\d[\d.]*\b)/gm;
+  document.querySelectorAll('code[data-lang]').forEach(c => {
+    const paint = s => { let out = '', i = 0; for (const m of s.matchAll(RE)) { out += esc(s.slice(i, m.index)) + `<i class="${m[1] ? 'c' : m[2] ? 's' : m[3] ? 'k' : 'n'}">${esc(m[0])}</i>`; i = m.index + m[0].length; } return out + esc(s.slice(i)); };
+    c.innerHTML = c.dataset.lang === 'diff' ? c.textContent.split('\n').map(l => `<span class="${l[0] === '+' ? 'add' : ''}">${paint(l)}</span>`).join('') : paint(c.textContent);
+  });
 })();
